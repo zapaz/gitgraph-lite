@@ -2,13 +2,13 @@ import AppKit
 import GitGraphCore
 
 /// One sheet carries an action from start to finish: optional input, progress, then success or error.
-/// Success closes itself after three seconds; an error stays until the user closes it. The cross (or Escape) is the only close control.
+/// Success closes itself after one second; an error stays until the user closes it. The cross (or Escape) is the only close control.
 /// Every value shown (hash, name, path, Git output, error text) has its own copy button.
 final class ActionPopup: NSObject {
     struct Fact { let label: String; let value: String }
     enum Phase { case input, running, success, failure }
 
-    static let successDelay: TimeInterval = 3
+    static let successDelay: TimeInterval = 1
     let panel: NSPanel
     private(set) var phase = Phase.input
     private weak var parent: NSWindow?
@@ -246,8 +246,8 @@ struct PopupFallback { let title: String; let when: (String) -> Bool; let work: 
 extension Controller {
     /// Runs `work` behind a popup. With `confirm`, the popup first asks for input; without, it runs at once.
     /// Git work runs off the main thread and refreshes the graph; quick local work (a copy) stays on the main thread.
-    @discardableResult func actionPopup(_ title: String, detail: String = "", facts: [ActionPopup.Fact] = [], controls: [NSView] = [], required: [NSTextField] = [], confirm: String? = nil, focus: NSView? = nil, running: String? = nil, git repo: Repository? = nil, fallback: PopupFallback? = nil, then: (() -> Void)? = nil, work: @escaping PopupWork) -> ActionPopup {
-        let popup = ActionPopup(title: title, detail: detail, facts: facts, controls: controls, required: required, parent: window)
+    @discardableResult func actionPopup(_ title: String, detail: String = "", facts: [ActionPopup.Fact] = [], controls: [NSView] = [], required: [NSTextField] = [], confirm: String? = nil, focus: NSView? = nil, running: String? = nil, git repo: Repository? = nil, fallback: PopupFallback? = nil, width: CGFloat = 320, then: (() -> Void)? = nil, work: @escaping PopupWork) -> ActionPopup {
+        let popup = ActionPopup(title: title, detail: detail, facts: facts, controls: controls, required: required, width: width, parent: window)
         popup.copy = { [weak self] in self?.copyText($0) }
         var back: (() -> Void)?
         let start = { [weak self, weak popup] in

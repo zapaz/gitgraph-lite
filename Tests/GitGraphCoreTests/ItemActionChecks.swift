@@ -199,3 +199,52 @@ func checkBranchDeletion() throws {
     XCTAssertEqual(try Git.performItem(.deleteBranchEverywhere("only-remote", force: false), at: repo.path).output, "Deleted on origin.")
     print("PASS: Delete Branch removes local then origin, keeps both when unmerged unless forced; Delete Local Branch refuses unmerged unless forced and never a branch with a worktree; Delete on Remote removes only that remote branch")
 }
+
+func checkPullRequestTags() throws {
+    XCTAssertEqual(Git.pullRequestNumber(in: "feat(x): thing (Refs #1355) (#1363)"), 1363)
+    XCTAssertEqual(Git.pullRequestNumber(in: "Merge pull request #42 from someone/branch"), 42)
+    XCTAssertTrue(Git.pullRequestNumber(in: "fix: mention #12 in passing") == nil)
+    XCTAssertTrue(Git.pullRequestNumber(in: "Merge branch 'main' into prod") == nil)
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("GitGraphPullRequestTags-" + UUID().uuidString)
+    let repo = base.appendingPathComponent("repo"), origin = base.appendingPathComponent("origin.git")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+    func git(_ args: [String], at location: URL? = nil) throws -> String { try Git.string(args, at: (location ?? repo).path) }
+    func commit(_ subject: String) throws -> String {
+        try subject.write(to: repo.appendingPathComponent(UUID().uuidString + ".txt"), atomically: true, encoding: .utf8)
+        _ = try git(["add", "."]); _ = try git(["commit", "-m", subject]); return try git(["rev-parse", "HEAD"])
+    }
+    _ = try git(["init", "-b", "main"])
+    for (key, value) in [("user.name", "PR Checks"), ("user.email", "pr@example.invalid"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false"), ("core.hooksPath", "/dev/null")] { _ = try git(["config", key, value]) }
+    let root = try commit("root")
+    let one = try commit("feat: one (#1)")
+    let two = try commit("feat: two (#2)")
+    _ = try git(["checkout", "-b", "side"]); _ = try commit("inside a merged branch (#9)")
+    _ = try git(["checkout", "main"]); _ = try git(["merge", "--no-ff", "-m", "Merge pull request #3 from someone/side", "side"])
+    let three = try git(["rev-parse", "HEAD"])
+    _ = try commit("chore: no pull request")
+    _ = try git(["init", "--bare", origin.path]); _ = try git(["remote", "add", "origin", origin.path])
+    _ = try git(["push", "origin", "main"]); try Git.fetchAll(at: repo.path)
+    XCTAssertEqual(try Git.missingPullRequestTags(at: repo.path), []) // no prNNNN tag yet: not the convention
+    _ = try git(["tag", "pr1", one]); _ = try git(["tag", "release-1", root])
+    let missing = try Git.missingPullRequestTags(at: repo.path)
+    XCTAssertEqual(missing.map(\.name), ["pr3", "pr2"])
+    XCTAssertEqual(missing.map(\.commit), [three, two])
+    _ = try Git.publishPullRequestTags(missing, at: repo.path)
+    for (name, sha) in [("pr2", two), ("pr3", three)] {
+        XCTAssertEqual(try git(["rev-parse", "refs/tags/" + name]), sha)
+        XCTAssertEqual(try git(["cat-file", "-t", "refs/tags/" + name]), "commit")
+        XCTAssertEqual(try git(["rev-parse", "refs/tags/" + name], at: origin), sha)
+    }
+    XCTAssertTrue(try git(["tag", "-l", "pr1"], at: origin).isEmpty)
+    XCTAssertEqual(try Git.missingPullRequestTags(at: repo.path), [])
+    // Origin already holds pr4 elsewhere: the atomic push refuses, nothing is pushed or created, nothing is forced.
+    let four = try commit("feat: four (#4)"), five = try commit("feat: five (#5)")
+    _ = try git(["push", "origin", "main", root + ":refs/tags/pr4"])
+    let pending = try Git.missingPullRequestTags(at: repo.path)
+    XCTAssertEqual(pending.map(\.name), ["pr5", "pr4"]); XCTAssertEqual(pending.map(\.commit), [five, four])
+    do { _ = try Git.publishPullRequestTags(pending, at: repo.path); preconditionFailure("Expected a refused push") } catch {}
+    XCTAssertEqual(try git(["rev-parse", "refs/tags/pr4"], at: origin), root)
+    XCTAssertTrue(try git(["tag", "-l", "pr5"], at: origin).isEmpty && git(["tag", "-l", "pr4", "pr5"]).isEmpty)
+    print("PASS: prNNNN tags for merged pull requests on main: GitHub merge and squash subjects, first parents only, existing names kept, atomic push to origin then local lightweight tags, refusal changes nothing")
+}

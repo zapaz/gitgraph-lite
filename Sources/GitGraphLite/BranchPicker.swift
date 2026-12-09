@@ -153,6 +153,7 @@ extension Controller {
         branchSelectionChanged()
     }
     func branchSelectionChanged() {
+        UserDefaults.standard.set(branchSelection != nil, forKey: "pinnedBranches")
         guard !operationRunning, let repo = repository else { return }
         limit = 500; updateBranchButton(); (branchPopover.contentViewController as? BranchPicker)?.rebuild()
         refresh(path: repo.path, historyOnly: true)

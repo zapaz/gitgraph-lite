@@ -109,7 +109,7 @@ func checkAdaptiveCommitMenu() throws {
     let cross = allButtons(popup.panel.contentView!).first { $0.toolTip == "Close" && !$0.isHidden }
     precondition(cross != nil && popup.panel.isVisible,"An error popup has a visible close cross")
     cross!.performClick(nil); precondition(!popup.panel.isVisible,"The cross closes the popup")
-    popup.showSuccess("Done"); precondition(popup.phase == .success && ActionPopup.successDelay == 3)
+    popup.showSuccess("Done"); precondition(popup.phase == .success && ActionPopup.successDelay == 1)
     popup.close()
     // A required field keeps the confirm button greyed out while empty.
     let field = NSTextField(string: "")
@@ -192,7 +192,7 @@ func checkAdaptiveCommitMenu() throws {
     // The branch and worktree path sit in the header, beside a narrow search field; every header control fits at the minimum width.
     let header = controller.search.superview as! NSStackView
     precondition(header.arrangedSubviews.contains(controller.currentPathLabel) && header.arrangedSubviews.contains(controller.currentBranchLabel))
-    precondition(header.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Open repo…" })
+    precondition(header.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Open repo ▾" })
     precondition((header.arrangedSubviews.last as? NSButton)?.action == #selector(Controller.showAbout))
     // About opens one read-only popup (no buttons, no auto-close): name, version, then three paragraphs; the cross closes it.
     let help = controller.showAbout()

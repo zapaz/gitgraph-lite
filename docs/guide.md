@@ -32,12 +32,12 @@ Open the prebuilt **GitGraph Lite.app**, or build it from source with the comman
 - Loads 500 commits initially; **Load more** adds another 500.
 - Checks refs and HEAD every four seconds and refreshes after external commits, branch changes and tags.
 - Remembers the last repository/worktree.
-- ⌘R (or the refresh button) fetches every remote, pruning branches deleted upstream, then reloads everything; if a remote cannot be reached, the footer says so and the local reload still happens. ⌘F searches, ⇧⌘C copies selected commit hashes.
+- ⌘R (or the refresh button) fetches every remote, pruning branches deleted upstream, then reloads everything; if a remote cannot be reached, the footer says so and the local reload still happens. In a repository that already names tags `prNNNN`, a successful fetch then looks for merged pull requests on main (first parents of origin/main) whose title GitHub wrote as "Merge pull request #N" or "… (#N)" and that have no `prN` tag yet. One popup lists them; confirming pushes them all to origin in one atomic push, never forced, then creates the same lightweight tags locally. An existing tag is never moved. ⌘F searches, ⇧⌘C copies selected commit hashes.
 - Terminal: `open -a "/path/to/GitGraph Lite.app" --args --repo "/path/to/repository"`.
 
 ## Branch browser and compact history 
 
-The **Pinned** checkbox beside **Folded** is the inverse of **All branches** in the branch browser. Checking **Pinned** shows pinned branches; you can add selected branches in the browser. Unchecking it shows every local and remote branch. Selecting individual branches also checks **Pinned**. Both controls stay synchronized with opposite states.
+The **Pinned** checkbox beside **Folded** is the inverse of **All branches** in the branch browser. Checking **Pinned** shows pinned branches; you can add selected branches in the browser. Unchecking it shows every local and remote branch. Selecting individual branches also checks **Pinned**. Both controls stay synchronized with opposite states. The **Pinned** checkbox persists across launches and repositories; the branches picked by hand do not.
 
 The header uses a single compact row for the repository, active branch/state, branch browser, fold checkbox, search, refresh and open controls. The full repository path is available in the repository tooltip.
 
@@ -78,7 +78,7 @@ The clicked item determines the entire menu, including when several refs point t
 
 ### Action popups
 
-Every commit action, and Merge, runs in one popup attached to the window. It asks for input when needed, then shows the action in progress, then the result or the error. A success closes itself after three seconds; an error stays until closed. The cross at the top right, or Escape, is the only close control. Every important value shown (hash, subject, tag or branch name, Git output, error text) has a copy button, including in the copy popups, which show the copied value. A required name keeps the confirm button greyed out while empty, and the confirm button ignores the Return key for a moment after opening so the key that chose the menu item cannot also confirm. After an input error, **Back** returns to the fields with the typed values kept.
+Every commit action, and Merge, runs in one popup attached to the window. It asks for input when needed, then shows the action in progress, then the result or the error. A success closes itself after one second; an error stays until closed. The cross at the top right, or Escape, is the only close control. Every important value shown (hash, subject, tag or branch name, Git output, error text) has a copy button, including in the copy popups, which show the copied value. A required name keeps the confirm button greyed out while empty, and the confirm button ignores the Return key for a moment after opening so the key that chose the menu item cannot also confirm. After an input error, **Back** returns to the fields with the typed values kept.
 
 **Add Tag…** has a single name field and creates a lightweight tag on the clicked commit. **Cherry Pick…** shows only the branch it lands on, plus the mainline parent for a merge commit.
 

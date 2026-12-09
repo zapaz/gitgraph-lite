@@ -191,6 +191,43 @@ func checkGroupingControls() {
 }
 checkGroupingControls()
 
+func checkDiffToggleAtLaunch() {
+    let previous = UserDefaults.standard.object(forKey: "showDiff")
+    defer {
+        if let previous { UserDefaults.standard.set(previous, forKey: "showDiff") }
+        else { UserDefaults.standard.removeObject(forKey: "showDiff") }
+    }
+    _ = NSApplication.shared
+    for wanted in [false, true] {
+        UserDefaults.standard.set(wanted, forKey: "showDiff")
+        let controller = Controller(); controller.timer?.invalidate(); controller.showWindow(nil)
+        for _ in 0..<10 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        precondition((controller.diffToggle.state == .on) == wanted && controller.detailsPane!.isHidden == !wanted, "Diff pane must match the Diff checkbox at launch")
+        controller.window?.close()
+    }
+    print("PASS: the diff pane matches the saved Diff checkbox at launch, on and off")
+}
+checkDiffToggleAtLaunch()
+
+func checkPinnedToggleAtLaunch() {
+    let previous = UserDefaults.standard.object(forKey: "pinnedBranches")
+    defer {
+        if let previous { UserDefaults.standard.set(previous, forKey: "pinnedBranches") }
+        else { UserDefaults.standard.removeObject(forKey: "pinnedBranches") }
+    }
+    _ = NSApplication.shared
+    for wanted in [true, false] {
+        UserDefaults.standard.set(wanted, forKey: "pinnedBranches")
+        let controller = Controller(); controller.timer?.invalidate()
+        precondition((controller.pinnedBranchesToggle.state == .on) == wanted && (controller.branchSelection == nil) == !wanted, "Pinned must come back as saved")
+        controller.branchSelection = wanted ? nil : ["main"]; controller.branchSelectionChanged()
+        precondition(UserDefaults.standard.bool(forKey: "pinnedBranches") == !wanted, "Changing the selection must save Pinned")
+        controller.window?.close()
+    }
+    print("PASS: the Pinned checkbox and branch filter come back as saved at launch, and every change is saved")
+}
+checkPinnedToggleAtLaunch()
+
 func checkHistoryCacheInvalidation() {
     _ = NSApplication.shared
     let controller = Controller(); controller.timer?.invalidate(); controller.groupsFolded = true

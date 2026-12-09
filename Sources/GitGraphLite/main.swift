@@ -18,7 +18,9 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
     let branches = NSButton(title: "All branches ▾", target: nil, action: nil)
     let branchPopover = NSPopover()
     var branchPins = Set<String>()
-    var branchSelection: Set<String>?
+    /// nil shows every branch; a set (empty at first) shows only those and the pins. The Pinned checkbox is remembered across launches.
+    static var savedPinnedSelection: Set<String>? { UserDefaults.standard.bool(forKey: "pinnedBranches") ? [] : nil }
+    var branchSelection: Set<String>? = Controller.savedPinnedSelection
     let groupingToggle = NSButton(checkboxWithTitle: "Folded", target: nil, action: nil)
     let pinnedBranchesToggle = NSButton(checkboxWithTitle: "Pinned", target: nil, action: nil)
     let diffToggle = NSButton(checkboxWithTitle: "Diff", target: nil, action: nil)
@@ -242,10 +244,12 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         for child in outer.arrangedSubviews { child.widthAnchor.constraint(equalTo: outer.widthAnchor).isActive = true }
         for child in details.arrangedSubviews { child.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true }
         split.setContentHuggingPriority(.init(1), for: .vertical)
-        root.layoutSubtreeIfNeeded(); split.setPosition(350, ofDividerAt: 0)
+        // Moving the divider unhides a hidden pane: only position it when Diff is on.
+        root.layoutSubtreeIfNeeded(); if showDiff { split.setPosition(350, ofDividerAt: 0) }
         DispatchQueue.main.async {
             root.layoutSubtreeIfNeeded()
             if self.showDiff { split.setPosition(split.bounds.height * 0.48, ofDividerAt: 0) }
+            details.isHidden = !self.showDiff
             root.layoutSubtreeIfNeeded(); self.applyDetailsLayout()
         }
         setDiff("Open a repository, then select a commit and a file.\nRight-click a commit for Git actions.")
@@ -346,7 +350,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
     func open(_ path: String, focusHead: Bool = false) {
         guard !operationRunning else { return }
         worktreeManager?.close(); fetchIssue = nil
-        limit = 500; expandedGroups.removeAll(); collapsedGroups.removeAll(); branchSelection = nil; branchPopover.close(); search.stringValue = ""
+        limit = 500; expandedGroups.removeAll(); collapsedGroups.removeAll(); branchSelection = Self.savedPinnedSelection; branchPopover.close(); search.stringValue = ""
         refresh(path: path, switching: true, focusHead: focusHead)
     }
     @objc func refreshNow() { guard !operationRunning else { return }; if let path = repository?.path { refresh(path: path) } else { openRepository() } }
@@ -357,12 +361,15 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         operationRunning = true; spinner.startAnimation(nil); footer.stringValue = "Fetching all remotes…"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let issue: String? = { do { try Git.fetchAll(at: path); return nil } catch { return error.localizedDescription } }()
+            // Only from fresh remote data: merged pull requests on main that still lack their prNNNN tag.
+            let missingTags = issue == nil ? (try? Git.missingPullRequestTags(at: path)) ?? [] : []
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.operationRunning = false; self.spinner.stopAnimation(nil)
                 self.fetchIssue = issue.map { "Fetch failed: " + ($0.split(separator: "\n").first.map(String.init) ?? $0) }
                 guard self.repository?.path == path else { return }
                 self.refresh(path: path)
+                if !missingTags.isEmpty { self.offerPullRequestTags(missingTags) }
             }
         }
     }

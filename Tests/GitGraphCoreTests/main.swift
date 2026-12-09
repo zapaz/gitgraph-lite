@@ -109,3 +109,4 @@ try checkHistorySnapshotReload()
 
 try checkRepositoryItemActions()
 try checkRecentRepositories()
+try checkPullRequestTags()

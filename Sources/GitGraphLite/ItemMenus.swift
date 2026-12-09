@@ -190,6 +190,18 @@ extension Controller {
         menu.add("Copy Name", id: .copyTagName) { [weak self] in self?.copyPopup("Tag", ref.shortName) }
         return menu.finish()
     }
+    /// After Refresh: one popup lists the merged pull requests on main without a prNNNN tag; confirming creates and pushes them.
+    @discardableResult func offerPullRequestTags(_ tags: [PullRequestTag]) -> ActionPopup? {
+        guard let repo = repository else { return nil }
+        let shown = 12
+        var facts = tags.prefix(shown).map { ActionPopup.Fact(label: $0.name, value: String($0.commit.prefix(10)) + "  " + $0.subject) }
+        if tags.count > shown { facts.append(.init(label: "More", value: tags.dropFirst(shown).map(\.name).joined(separator: ", "))) }
+        let count = tags.count == 1 ? "1 merged pull request has" : "\(tags.count) merged pull requests have"
+        return actionPopup("Tag Merged Pull Requests", detail: "\(count) no tag on main. Each tag goes on its merge commit, then to origin.",
+                           facts: facts, confirm: tags.count == 1 ? "Create and Push Tag" : "Create and Push \(tags.count) Tags", running: "Pushing pull request tags", git: repo, width: 560) {
+            (try Git.publishPullRequestTags(tags, at: repo.path), nil, "")
+        }
+    }
     /// The worktree icon: Open Worktree, Delete Worktree (confirmed in its popup; the branch is kept), Copy Path.
     func worktreeMenu(_ tree: GitWorktree, repo: Repository) -> NSMenu {
         let menu = ItemMenuBuilder(kind: .worktree, usage: actionUsage, fixedOrder: true)
