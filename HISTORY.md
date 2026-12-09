@@ -23,6 +23,7 @@ All published application versions are available from the linked GitHub releases
 
 | Version & download | Release |
 | --- | --- |
+| [v0.17.0](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.17.0) | GitGraph Lite 0.17.0: Refresh offers to create and push prNNNN tags for merged pull requests; Diff and Pinned keep their state at launch; successful popups close after one second |
 | [v0.16.3](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.16.3) | GitGraph Lite 0.16.3: Open repo lists recently opened repositories; Refresh (button and ⌘R) fetches every remote, pruning branches deleted upstream, then reloads everything |
 | [v0.16.1](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.16.1) | GitGraph Lite 0.16.1: draggable dividers between description, files and diff, window size kept on mode switch, scrollers only when needed |
 | [v0.16.0](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.16.0) | GitGraph Lite 0.16.0: details laid out by diff mode, unified by default, redesigned file tree |
