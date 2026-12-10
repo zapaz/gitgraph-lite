@@ -660,32 +660,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func submenu(_ title: String) -> NSMenu {
             let item = NSMenuItem(); item.title = title; let sub = NSMenu(title: title); item.submenu = sub; menu.addItem(item); return sub
         }
+        // Lite: only what is needed. Standard shortcuts work without being listed (hidden items).
         let app = submenu("GitGraph Lite")
-        app.addItem(withTitle: "About GitGraph Lite", action: #selector(Controller.showAbout), keyEquivalent: "").target = controller
-        app.addItem(.separator()); app.addItem(withTitle: "Quit GitGraph Lite", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Quit GitGraph Lite", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = submenu("File")
         file.addItem(withTitle: "Open Folder…", action: #selector(Controller.openRepository), keyEquivalent: "o").target = controller
         file.addItem(withTitle: "Open URL…", action: #selector(Controller.openURL), keyEquivalent: "O").target = controller
         let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: ""); recent.submenu = NSMenu(title: "Open Recent")
         recent.submenu?.delegate = controller; file.addItem(recent)
         file.addItem(.separator())
-        let reveal = file.addItem(withTitle: "Reveal in Finder", action: #selector(Controller.revealRepository), keyEquivalent: ""); reveal.target = controller
-        let manage = file.addItem(withTitle: "Manage Worktrees…", action: #selector(Controller.showWorktreeManager), keyEquivalent: ""); manage.target = controller
-        file.addItem(.separator()); file.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        file.addItem(.separator())
-        file.addItem(withTitle: "Continue Git Operation…", action: #selector(Controller.continueCurrentOperation), keyEquivalent: "").target = controller
-        file.addItem(withTitle: "Abort Git Operation…", action: #selector(Controller.abortCurrentOperation), keyEquivalent: "").target = controller
-        file.addItem(.separator())
         file.addItem(withTitle: "About GitGraph Lite", action: #selector(Controller.showAbout), keyEquivalent: "").target = controller
-        let edit = submenu("Edit")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        let copy = edit.addItem(withTitle: "Copy Commit Hash", action: #selector(Controller.copyCommitHash), keyEquivalent: "C"); copy.target = controller
-        let view = submenu("View")
-        let refresh = view.addItem(withTitle: "Refresh", action: #selector(Controller.refreshAll), keyEquivalent: "r"); refresh.target = controller
-        let find = view.addItem(withTitle: "Find Commit", action: #selector(Controller.focusSearch), keyEquivalent: "f"); find.target = controller
+        let shortcuts: [(String, Selector, String, AnyObject?)] = [
+            ("Copy", #selector(NSText.copy(_:)), "c", nil), ("Paste", #selector(NSText.paste(_:)), "v", nil),
+            ("Cut", #selector(NSText.cut(_:)), "x", nil), ("Select All", #selector(NSText.selectAll(_:)), "a", nil),
+            ("Close Window", #selector(NSWindow.performClose(_:)), "w", nil),
+            ("Refresh", #selector(Controller.refreshAll), "r", controller), ("Find Commit", #selector(Controller.focusSearch), "f", controller),
+            ("Copy Commit Hash", #selector(Controller.copyCommitHash), "C", controller)]
+        for (title, action, key, target) in shortcuts {
+            let item = file.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.target = target; item.isHidden = true; item.allowsKeyEquivalentWhenHidden = true
+        }
         NSApp.mainMenu = menu
     }
 }

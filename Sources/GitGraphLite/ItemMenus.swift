@@ -275,7 +275,6 @@ extension Controller {
 
 extension Controller: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(showWorktreeManager) { return repository?.isRemote != true }
         if menuItem.action == #selector(continueCurrentOperation) || menuItem.action == #selector(abortCurrentOperation) {
             guard let repo = repository, repo.pendingOperation != nil, !loading, !operationRunning else { return false }
             let active = repo.worktrees.first { Git.samePath($0.path, repo.path) }

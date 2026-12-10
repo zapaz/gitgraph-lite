@@ -11,7 +11,8 @@ public enum RemoteClone {
         defaults.string(forKey: folderKey).flatMap { $0.isEmpty ? nil : $0 } ?? defaultFolder
     }
 
-    /// True for the URL forms Git clones over the network: https://, http://, ssh://, git://, and git@host:owner/repo.
+    /// True for the URL forms Git clones over the network: https://, http://, ssh://, git://, and [user@]host:owner/repo.
+    /// The SSH user is optional: ~/.ssh/config can set it, and the host can be an alias defined there.
     public static func isRemoteURL(_ text: String) -> Bool {
         let url = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty, !url.contains(where: \.isWhitespace) else { return false }
@@ -20,9 +21,10 @@ public enum RemoteClone {
             let rest = url.dropFirst(scheme.count).split(separator: "/")
             return rest.count >= 2 && repositoryName(url) != nil
         }
-        // scp-like SSH form: user@host:path, with no slash before the colon.
-        guard let colon = url.firstIndex(of: ":"), let at = url.firstIndex(of: "@"), at < colon else { return false }
-        return !url[..<colon].contains("/") && url.index(after: colon) < url.endIndex && repositoryName(url) != nil
+        // scp-like SSH form: [user@]host:path, with no slash before the colon and a host after any "@".
+        guard let colon = url.firstIndex(of: ":") else { return false }
+        let login = url[..<colon], host = login.split(separator: "@", omittingEmptySubsequences: false).last ?? ""
+        return !login.contains("/") && !login.hasPrefix("@") && !host.isEmpty && login.filter({ $0 == "@" }).count <= 1 && url.index(after: colon) < url.endIndex && repositoryName(url) != nil
     }
 
     /// The folder name Git gives a clone: the URL's last path part without ".git".
@@ -52,7 +54,7 @@ public enum RemoteClone {
     public static func clone(_ url: String, into folder: String) throws -> Outcome {
         let url = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isRemoteURL(url), let target = destination(url, in: folder) else {
-            throw GitError(message: "Not a repository URL. Use an SSH URL such as git@github.com:owner/repo.git, or an HTTPS URL such as https://github.com/owner/repo.git.")
+            throw GitError(message: "Not a repository URL. Use an SSH URL such as [user@]host:owner/repo.git, or an HTTPS URL such as https://github.com/owner/repo.git.")
         }
         let parent = (target as NSString).deletingLastPathComponent
         if FileManager.default.fileExists(atPath: target) {

@@ -138,13 +138,14 @@ func checkRecentRepositories() throws {
 }
 
 func checkRemoteClone() throws {
-    for url in ["git@github.com:owner/repo.git", "https://github.com/owner/repo.git", "https://github.com/owner/repo", "ssh://git@host:22/owner/repo.git/", "git://host/repo"] {
+    for url in ["git@github.com:owner/repo.git", "https://github.com/owner/repo.git", "https://github.com/owner/repo", "ssh://git@host:22/owner/repo.git/", "git://host/repo", "github.com:owner/repo.git", "work-github:owner/repo"] {
         XCTAssertTrue(RemoteClone.isRemoteURL(url))
     }
-    for text in ["", "repo", "/Users/me/repo", "~/DEV/repo", "https://", "git@github.com:", "C:/repo", "https://host/a b"] {
+    for text in ["", "repo", "/Users/me/repo", "~/DEV/repo", "https://", "git@github.com:", "@host:repo", "a@b@host:repo", "https://host/a b"] {
         XCTAssertTrue(!RemoteClone.isRemoteURL(text))
     }
     XCTAssertEqual(RemoteClone.repositoryName("git@github.com:owner/repo.git"), "repo")
+    XCTAssertEqual(RemoteClone.repositoryName("work-github:owner/repo.git"), "repo")
     XCTAssertEqual(RemoteClone.repositoryName("https://github.com/owner/my-app/"), "my-app")
     XCTAssertEqual(RemoteClone.destination("git@host:o/r.git", in: "~/DEV"), NSHomeDirectory() + "/DEV/r")
     XCTAssertEqual(RemoteClone.folder(UserDefaults(suiteName: "GitGraphLiteClone-" + UUID().uuidString)!), NSHomeDirectory() + "/DEV")
@@ -187,6 +188,7 @@ func checkRemoteView() throws {
     XCTAssertEqual(try RemoteView.branches(at: path), ["main", "clash", "feat"])
     XCTAssertTrue(try Git.patch(at: path, target: try git(["rev-parse", "feat"]), base: nil, file: "b").contains("+b"))
     XCTAssertEqual(RemoteView.storePath(for: "git@github.com:runbot-io/runbot.git", in: "/s"), "/s/github.com/runbot-io/runbot.git")
+    XCTAssertEqual(RemoteView.storePath(for: "work-github:runbot-io/runbot.git", in: "/s"), "/s/work-github/runbot-io/runbot.git")
 
     // Every action lands on origin.
     let main = try git(["rev-parse", "main"], server)

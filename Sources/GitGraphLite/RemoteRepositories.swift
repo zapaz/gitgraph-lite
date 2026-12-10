@@ -42,7 +42,7 @@ extension Controller {
     /// a real clone in the clone folder (~/DEV at first). The choice and the folder are remembered.
     @objc func openURL() {
         guard !operationRunning else { return }
-        let url = nameField("git@github.com:owner/repo.git or https://…", value: proposedURL())
+        let url = nameField("[user@]host:owner/repo.git or https://…", value: proposedURL())
         let home = NSHomeDirectory(), saved = RemoteClone.folder()
         let folder = nameField("Clone folder", value: saved.hasPrefix(home + "/") ? "~" + saved.dropFirst(home.count) : saved)
         let clone = CallbackButton("Clone locally") {}
@@ -58,7 +58,7 @@ extension Controller {
             guard let self, let popup else { return }
             let address = url.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), into = folder.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard RemoteClone.isRemoteURL(address) else {
-                popup.showFailure("Not a repository URL. Use git@host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).", back: ask); return
+                popup.showFailure("Not a repository URL. Use [user@]host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).", back: ask); return
             }
             let name = RemoteClone.repositoryName(address) ?? address
             UserDefaults.standard.set(clone.state == .on, forKey: "cloneLocally")

@@ -39,7 +39,7 @@ public enum RemoteView {
     public static func open(_ text: String, store: String = storeFolder) throws -> String {
         let url = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let path = storePath(for: url, in: store) else {
-            throw GitError(message: "Not a repository URL. Use git@host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).")
+            throw GitError(message: "Not a repository URL. Use [user@]host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).")
         }
         if FileManager.default.fileExists(atPath: path) {
             if let known = self.url(at: path), RemoteClone.sameRemote(known, url) { try update(at: path); return path }
