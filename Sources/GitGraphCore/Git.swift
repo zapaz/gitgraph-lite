@@ -40,7 +40,7 @@ public struct GitError: LocalizedError {
 
 public enum Git {
     // Files avoid pipe-buffer deadlocks when either output stream is large.
-    public static func run(_ args: [String], at path: String) throws -> Data {
+    public static func run(_ args: [String], at path: String, environment extra: [String: String] = [:]) throws -> Data {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("GitGraphLite-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -55,6 +55,7 @@ public enum Git {
         var env = ProcessInfo.processInfo.environment
         env["GIT_TERMINAL_PROMPT"] = "0"; env["GIT_PAGER"] = "cat"
         env["GIT_EDITOR"] = "/usr/bin/true"; env["GIT_SEQUENCE_EDITOR"] = "/usr/bin/true"
+        env.merge(extra) { _, new in new }
         p.environment = env
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = stdout; p.standardError = stderr

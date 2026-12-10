@@ -108,7 +108,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         repoSubtitle.lineBreakMode = .byTruncatingMiddle
         repoSubtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 190).isActive = true
         repoSubtitle.setContentCompressionResistancePriority(.init(250), for: .horizontal)
-        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded; open.toolTip = "Reopen a recent repository, or choose a folder (⌘O)"
+        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded; open.toolTip = "Reopen a recent repository, choose a folder (⌘O), or clone one from an SSH or HTTPS URL"
         let about = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About GitGraph Lite")!, target: self, action: #selector(showAbout))
         about.bezelStyle = .rounded; about.toolTip = "About GitGraph Lite"
         let refresh = NSButton(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")!, target: self, action: #selector(refreshAll)); refresh.bezelStyle = .rounded; refresh.toolTip = "Refresh (⌘R): fetch every remote, then reload"
@@ -331,7 +331,6 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
     @objc func showOpenMenu(_ sender: NSButton) {
         guard !operationRunning else { return }
         let recent = recentRepositories.existing
-        guard !recent.isEmpty else { openRepository(); return }
         let menu = NSMenu(), home = NSHomeDirectory()
         for path in recent {
             let item = CallbackMenuItem(URL(fileURLWithPath: path).lastPathComponent) { [weak self] in self?.open(path) }
@@ -342,9 +341,57 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
             if let current = repository?.path, Git.samePath(current, path) { item.state = .on }
             menu.addItem(item)
         }
-        menu.addItem(.separator())
+        if !recent.isEmpty { menu.addItem(.separator()) }
         menu.addItem(CallbackMenuItem("Choose Folder…") { [weak self] in self?.openRepository() })
+        menu.addItem(CallbackMenuItem("Clone from URL…") { [weak self] in self?.cloneFromURL() })
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.height + 4 : -4), in: sender)
+    }
+
+    /// Open repo ▸ Clone from URL…: an SSH or HTTPS URL is cloned into the clone folder (~/DEV at first), then opened.
+    @objc func cloneFromURL() {
+        guard !operationRunning else { return }
+        let url = nameField("git@github.com:owner/repo.git or https://…")
+        if let pasted = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), RemoteClone.isRemoteURL(pasted) { url.stringValue = pasted }
+        let home = NSHomeDirectory(), saved = RemoteClone.folder()
+        let folder = nameField("Clone folder", value: saved.hasPrefix(home + "/") ? "~" + saved.dropFirst(home.count) : saved)
+        func row(_ name: String, _ field: NSTextField) -> NSView {
+            let label = NSTextField(labelWithString: name); label.font = .systemFont(ofSize: 11); label.textColor = .secondaryLabelColor
+            label.widthAnchor.constraint(equalToConstant: 48).isActive = true
+            let line = NSStackView(views: [label, field]); line.spacing = 6; return line
+        }
+        let popup = ActionPopup(title: "Clone from URL", detail: "SSH or HTTPS. The repository is cloned into the folder below, then opened.",
+                                controls: [row("URL", url), row("Folder", folder)], required: [url, folder], width: 460, parent: window)
+        popup.copy = { [weak self] in self?.copyText($0) }
+        var ask: (() -> Void)!
+        let start = { [weak self, weak popup] in
+            guard let self, let popup else { return }
+            let address = url.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), into = folder.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard RemoteClone.isRemoteURL(address) else {
+                popup.showFailure("Not a repository URL. Use git@host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).", back: ask); return
+            }
+            guard !self.operationRunning else { popup.showFailure("Another Git action is still running. Wait for it to finish, then try again.", back: ask); return }
+            UserDefaults.standard.set(into, forKey: RemoteClone.folderKey)
+            self.operationRunning = true; self.spinner.startAnimation(nil); self.footer.stringValue = "Cloning…"
+            popup.showRunning("Cloning \(RemoteClone.repositoryName(address) ?? address)…")
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try RemoteClone.clone(address, into: into) }
+                DispatchQueue.main.async { [weak self, weak popup] in
+                    guard let self else { return }
+                    self.operationRunning = false; self.spinner.stopAnimation(nil)
+                    switch result {
+                    case .success(.cloned(let path)), .success(.existing(let path)):
+                        let again: Bool = { if case .success(.existing) = result { return true }; return false }()
+                        popup?.showSuccess(again ? "Already cloned: opening it." : "Cloned.", facts: [.init(label: "Folder", value: path)])
+                        self.open(path)
+                    case .failure(let error):
+                        self.footer.stringValue = "Clone failed."
+                        popup?.showFailure(error.localizedDescription, back: ask)
+                    }
+                }
+            }
+        }
+        ask = { [weak popup] in popup?.askInput(confirm: "Clone", focus: url, action: start) }
+        ask()
     }
 
     func open(_ path: String, focusHead: Bool = false) {

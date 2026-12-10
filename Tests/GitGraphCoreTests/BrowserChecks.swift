@@ -136,3 +136,26 @@ func checkRecentRepositories() throws {
     XCTAssertEqual(recent.paths.first, base.appendingPathComponent("r19").path)
     print("PASS: recent repositories keep order, drop duplicates and missing folders, stay capped")
 }
+
+func checkRemoteClone() throws {
+    for url in ["git@github.com:owner/repo.git", "https://github.com/owner/repo.git", "https://github.com/owner/repo", "ssh://git@host:22/owner/repo.git/", "git://host/repo"] {
+        XCTAssertTrue(RemoteClone.isRemoteURL(url))
+    }
+    for text in ["", "repo", "/Users/me/repo", "~/DEV/repo", "https://", "git@github.com:", "C:/repo", "https://host/a b"] {
+        XCTAssertTrue(!RemoteClone.isRemoteURL(text))
+    }
+    XCTAssertEqual(RemoteClone.repositoryName("git@github.com:owner/repo.git"), "repo")
+    XCTAssertEqual(RemoteClone.repositoryName("https://github.com/owner/my-app/"), "my-app")
+    XCTAssertEqual(RemoteClone.destination("git@host:o/r.git", in: "~/DEV"), NSHomeDirectory() + "/DEV/r")
+    XCTAssertEqual(RemoteClone.folder(UserDefaults(suiteName: "GitGraphLiteClone-" + UUID().uuidString)!), NSHomeDirectory() + "/DEV")
+    // A folder already holding a clone of the same URL is reused; any other folder there is refused. No network.
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("GitGraphLiteClone-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let existing = base.appendingPathComponent("repo")
+    try FileManager.default.createDirectory(at: existing, withIntermediateDirectories: true)
+    _ = try Git.string(["init", "-b", "main"], at: existing.path)
+    _ = try Git.string(["remote", "add", "origin", "git@github.com:owner/repo.git"], at: existing.path)
+    XCTAssertEqual(try RemoteClone.clone("git@github.com:owner/repo", into: base.path), .existing(existing.standardizedFileURL.path))
+    XCTAssertTrue((try? RemoteClone.clone("https://example.invalid/other/repo.git", into: base.path)) == nil)
+    print("PASS: clone URLs are recognised, land in the clone folder, and reuse an existing clone")
+}
