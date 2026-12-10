@@ -51,6 +51,14 @@ final class ItemMenuBuilder {
 extension Controller {
     func itemMenu(at row: Int, target: HistoryMenuTarget) -> NSMenu? {
         guard let repo = repository else { return nil }
+        if repo.isRemote {
+            switch target {
+            case .commit: return commit(at: row).map { remoteCommitMenu($0, repo: repo) }
+            case .reference(let ref) where ref.hasPrefix("refs/tags/"): return remoteTagMenu(reference: ref, repo: repo)
+            case .reference(let ref), .localBranch(let ref), .remoteBranch(let ref): return remoteBranchMenu(reference: ref, repo: repo)
+            case .worktree: return nil
+            }
+        }
         switch target {
         case .commit: return commitMenu(at: row)
         case .reference(let ref):
@@ -267,6 +275,7 @@ extension Controller {
 
 extension Controller: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(showWorktreeManager) { return repository?.isRemote != true }
         if menuItem.action == #selector(continueCurrentOperation) || menuItem.action == #selector(abortCurrentOperation) {
             guard let repo = repository, repo.pendingOperation != nil, !loading, !operationRunning else { return false }
             let active = repo.worktrees.first { Git.samePath($0.path, repo.path) }

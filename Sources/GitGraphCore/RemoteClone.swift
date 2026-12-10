@@ -15,7 +15,7 @@ public enum RemoteClone {
     public static func isRemoteURL(_ text: String) -> Bool {
         let url = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty, !url.contains(where: \.isWhitespace) else { return false }
-        if let scheme = ["https://", "http://", "ssh://", "git://"].first(where: { url.lowercased().hasPrefix($0) }) {
+        if let scheme = ["https://", "http://", "ssh://", "git://", "file://"].first(where: { url.lowercased().hasPrefix($0) }) {
             // A host, then a path: https://host/owner/repo.
             let rest = url.dropFirst(scheme.count).split(separator: "/")
             return rest.count >= 2 && repositoryName(url) != nil

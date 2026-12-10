@@ -101,7 +101,7 @@ final class BranchPicker: NSViewController, NSSearchFieldDelegate {
                 guard let owner, let current = owner.repository else { return nil }
                 let remote = group.references.first { $0.hasPrefix("refs/remotes/origin/") } ?? group.references.first { $0.hasPrefix("refs/remotes/") }
                 let reference = group.localReference ?? remote
-                return reference.flatMap { owner.branchMenu(reference: $0, repo: current) }
+                return reference.flatMap { current.isRemote ? owner.remoteBranchMenu(reference: $0, repo: current) : owner.branchMenu(reference: $0, repo: current) }
             }
             check.contextMenuProvider = menu; detail.contextMenuProvider = menu
             // Lite: the list only filters and pins. Opening or creating a branch goes through its menu (right-click).

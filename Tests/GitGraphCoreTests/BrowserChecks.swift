@@ -159,3 +159,62 @@ func checkRemoteClone() throws {
     XCTAssertTrue((try? RemoteClone.clone("https://example.invalid/other/repo.git", into: base.path)) == nil)
     print("PASS: clone URLs are recognised, land in the clone folder, and reuse an existing clone")
 }
+
+func checkRemoteView() throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("GitGraphLiteRemote-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let work = base.appendingPathComponent("work").path, server = base.appendingPathComponent("server.git").path, store = base.appendingPathComponent("store").path
+    try FileManager.default.createDirectory(atPath: work, withIntermediateDirectories: true)
+    func git(_ args: [String], _ at: String = work) throws -> String { try Git.string(["-c", "user.name=Test", "-c", "user.email=t@example.invalid"] + args, at: at) }
+    func write(_ name: String, _ text: String) throws { try text.write(toFile: work + "/" + name, atomically: true, encoding: .utf8) }
+    _ = try git(["init", "-b", "main"])
+    try write("a", "1\n2\n3\n"); _ = try git(["add", "."]); _ = try git(["commit", "-m", "root"])
+    _ = try git(["checkout", "-b", "feat"]); try write("b", "b\n"); _ = try git(["add", "."]); _ = try git(["commit", "-m", "feat"])
+    _ = try git(["checkout", "-b", "clash", "main"]); try write("a", "1\nX\n3\n"); _ = try git(["commit", "-am", "clash"])
+    _ = try git(["checkout", "main"]); try write("a", "1\nY\n3\n"); _ = try git(["commit", "-am", "main2"])
+    _ = try git(["clone", "--bare", "--quiet", work, server], base.path)
+    _ = try git(["config", "uploadpack.allowFilter", "true"], server); _ = try git(["config", "uploadpack.allowAnySHA1InWant", "true"], server)
+    let url = "file://" + server
+
+    // History only: no working folder, no local branches, origin's branches and the default branch.
+    let path = try RemoteView.open(url, store: store)
+    XCTAssertEqual(path, RemoteView.storePath(for: url, in: store))
+    XCTAssertEqual(RemoteView.url(at: path), url)
+    let repo = try Git.load(at: path, branch: nil, limit: 100)
+    XCTAssertTrue(repo.isRemote)
+    XCTAssertEqual(repo.commits.count, 4)
+    XCTAssertTrue(repo.references.filter(\.isBranch).isEmpty)
+    XCTAssertEqual(try RemoteView.branches(at: path), ["main", "clash", "feat"])
+    XCTAssertTrue(try Git.patch(at: path, target: try git(["rev-parse", "feat"]), base: nil, file: "b").contains("+b"))
+    XCTAssertEqual(RemoteView.storePath(for: "git@github.com:runbot-io/runbot.git", in: "/s"), "/s/github.com/runbot-io/runbot.git")
+
+    // Every action lands on origin.
+    let main = try git(["rev-parse", "main"], server)
+    try RemoteView.createBranch("topic", at: main, path: path)
+    XCTAssertEqual(try git(["rev-parse", "topic"], server), main)
+    XCTAssertTrue((try? RemoteView.createBranch("topic", at: main, path: path)) == nil)
+    try RemoteView.addTag("v1", at: main, path: path)
+    XCTAssertEqual(try git(["rev-parse", "v1"], server), main)
+    try RemoteView.renameBranch("topic", to: "topic2", path: path)
+    XCTAssertTrue((try? git(["rev-parse", "--verify", "--quiet", "refs/heads/topic"], server)) == nil)
+    XCTAssertEqual(try git(["rev-parse", "topic2"], server), main)
+    let merged = try RemoteView.merge(try git(["rev-parse", "feat"], server), name: "feat", into: "main", path: path)
+    XCTAssertEqual(try git(["rev-parse", "main"], server), merged)
+    XCTAssertEqual(try git(["show", "-s", "--format=%P", "main"], server).split(separator: " ").count, 2)
+    XCTAssertTrue((try? RemoteView.merge(try git(["rev-parse", "feat"], server), name: "feat", into: "main", path: path)) == nil)
+    let picked = try RemoteView.cherryPick(try git(["rev-parse", "feat"], server), onto: "topic2", path: path)
+    XCTAssertEqual(try git(["rev-parse", "topic2"], server), picked)
+    XCTAssertEqual(try git(["show", "-s", "--format=%s %P", "topic2"], server), "feat " + main)
+    do { _ = try RemoteView.merge(try git(["rev-parse", "clash"], server), name: "clash", into: "main", path: path); XCTAssertTrue(false) }
+    catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Conflicts")) }
+    XCTAssertEqual(try git(["rev-parse", "main"], server), merged)
+    _ = try Git.performItem(.deleteRemoteBranch(remote: "origin", branch: "topic2"), at: path)
+    _ = try Git.performItem(.deleteTagEverywhere("v1"), at: path)
+    XCTAssertTrue((try? git(["rev-parse", "--verify", "--quiet", "refs/heads/topic2"], server)) == nil)
+
+    // Opening again fetches what changed on origin, including deletions.
+    _ = try git(["branch", "late", "main"], server); _ = try git(["branch", "-D", "clash"], server)
+    XCTAssertEqual(try RemoteView.open(url, store: store), path)
+    XCTAssertEqual(try RemoteView.branches(at: path), ["main", "feat", "late"])
+    print("PASS: remote repositories open without a clone, and branch, tag, rename, merge and cherry-pick act on origin; conflicts change nothing")
+}

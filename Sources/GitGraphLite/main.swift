@@ -108,7 +108,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         repoSubtitle.lineBreakMode = .byTruncatingMiddle
         repoSubtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 190).isActive = true
         repoSubtitle.setContentCompressionResistancePriority(.init(250), for: .horizontal)
-        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded; open.toolTip = "Reopen a recent repository, choose a folder (⌘O), or clone one from an SSH or HTTPS URL"
+        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded; open.toolTip = "Reopen a recent repository, choose a folder (⌘O), open a remote repository from its URL, or clone it"
         let about = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About GitGraph Lite")!, target: self, action: #selector(showAbout))
         about.bezelStyle = .rounded; about.toolTip = "About GitGraph Lite"
         let refresh = NSButton(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")!, target: self, action: #selector(refreshAll)); refresh.bezelStyle = .rounded; refresh.toolTip = "Refresh (⌘R): fetch every remote, then reload"
@@ -137,7 +137,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         currentPathLabel.font = .systemFont(ofSize: 11); currentPathLabel.textColor = .secondaryLabelColor; currentPathLabel.lineBreakMode = .byTruncatingMiddle
         currentPathLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         currentPathLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        func copyIcon(_ name: String, _ value: @escaping () -> String) -> NSButton {
+        func copyIcon(_ name: String, _ value: @escaping () -> String) -> CallbackButton {
             let button = CallbackButton("") { [weak self] in let text = value(); if !text.isEmpty { self?.copyPopup(name, text) } }
             button.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Copy " + name); button.isBordered = false
             button.toolTip = "Copy " + name; button.contentTintColor = .secondaryLabelColor
@@ -147,7 +147,11 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         folderIcon.contentTintColor = .secondaryLabelColor
         let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let copyBranch = copyIcon("Branch") { [weak self] in self?.currentBranchLabel.stringValue ?? "" }
-        let copyPath = copyIcon("Worktree path") { [weak self] in self?.currentPathLabel.stringValue ?? "" }
+        let copyPath = copyIcon("Path") { [weak self] in self?.currentPathLabel.stringValue ?? "" }
+        copyPath.callback = { [weak self] in
+            guard let self, !self.currentPathLabel.stringValue.isEmpty else { return }
+            self.copyPopup(self.repository?.isRemote == true ? "URL" : "Path", self.currentPathLabel.stringValue)
+        }
         // Hidden until a repository is open.
         currentWorktreeViews = [branchIcon, currentBranchLabel, copyBranch, folderIcon, currentPathLabel, copyPath]
         for view in currentWorktreeViews { view.isHidden = true }
@@ -332,9 +336,13 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         guard !operationRunning else { return }
         let recent = recentRepositories.existing
         let menu = NSMenu(), home = NSHomeDirectory()
+        let store = RemoteView.storeFolder + "/"
         for path in recent {
-            let item = CallbackMenuItem(URL(fileURLWithPath: path).lastPathComponent) { [weak self] in self?.open(path) }
-            let shown = path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+            // A remote repository shows its address, not the app's hidden copy.
+            let remote = path.hasPrefix(store) ? String(path.dropFirst(store.count).dropLast(path.hasSuffix(".git") ? 4 : 0)) : nil
+            let name = remote.map { URL(fileURLWithPath: $0).lastPathComponent } ?? URL(fileURLWithPath: path).lastPathComponent
+            let item = CallbackMenuItem(name) { [weak self] in self?.open(path) }
+            let shown = remote.map { "☁︎ " + $0 } ?? (path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path)
             let title = NSMutableAttributedString(string: item.title, attributes: [.font: NSFont.menuFont(ofSize: 0)])
             title.append(NSAttributedString(string: "   " + shown, attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
             item.attributedTitle = title; item.toolTip = path
@@ -343,55 +351,9 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         }
         if !recent.isEmpty { menu.addItem(.separator()) }
         menu.addItem(CallbackMenuItem("Choose Folder…") { [weak self] in self?.openRepository() })
+        menu.addItem(CallbackMenuItem("Open URL…") { [weak self] in self?.openURL() })
         menu.addItem(CallbackMenuItem("Clone from URL…") { [weak self] in self?.cloneFromURL() })
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.height + 4 : -4), in: sender)
-    }
-
-    /// Open repo ▸ Clone from URL…: an SSH or HTTPS URL is cloned into the clone folder (~/DEV at first), then opened.
-    @objc func cloneFromURL() {
-        guard !operationRunning else { return }
-        let url = nameField("git@github.com:owner/repo.git or https://…")
-        if let pasted = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), RemoteClone.isRemoteURL(pasted) { url.stringValue = pasted }
-        let home = NSHomeDirectory(), saved = RemoteClone.folder()
-        let folder = nameField("Clone folder", value: saved.hasPrefix(home + "/") ? "~" + saved.dropFirst(home.count) : saved)
-        func row(_ name: String, _ field: NSTextField) -> NSView {
-            let label = NSTextField(labelWithString: name); label.font = .systemFont(ofSize: 11); label.textColor = .secondaryLabelColor
-            label.widthAnchor.constraint(equalToConstant: 48).isActive = true
-            let line = NSStackView(views: [label, field]); line.spacing = 6; return line
-        }
-        let popup = ActionPopup(title: "Clone from URL", detail: "SSH or HTTPS. The repository is cloned into the folder below, then opened.",
-                                controls: [row("URL", url), row("Folder", folder)], required: [url, folder], width: 460, parent: window)
-        popup.copy = { [weak self] in self?.copyText($0) }
-        var ask: (() -> Void)!
-        let start = { [weak self, weak popup] in
-            guard let self, let popup else { return }
-            let address = url.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), into = folder.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard RemoteClone.isRemoteURL(address) else {
-                popup.showFailure("Not a repository URL. Use git@host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).", back: ask); return
-            }
-            guard !self.operationRunning else { popup.showFailure("Another Git action is still running. Wait for it to finish, then try again.", back: ask); return }
-            UserDefaults.standard.set(into, forKey: RemoteClone.folderKey)
-            self.operationRunning = true; self.spinner.startAnimation(nil); self.footer.stringValue = "Cloning…"
-            popup.showRunning("Cloning \(RemoteClone.repositoryName(address) ?? address)…")
-            DispatchQueue.global(qos: .userInitiated).async {
-                let result = Result { try RemoteClone.clone(address, into: into) }
-                DispatchQueue.main.async { [weak self, weak popup] in
-                    guard let self else { return }
-                    self.operationRunning = false; self.spinner.stopAnimation(nil)
-                    switch result {
-                    case .success(.cloned(let path)), .success(.existing(let path)):
-                        let again: Bool = { if case .success(.existing) = result { return true }; return false }()
-                        popup?.showSuccess(again ? "Already cloned: opening it." : "Cloned.", facts: [.init(label: "Folder", value: path)])
-                        self.open(path)
-                    case .failure(let error):
-                        self.footer.stringValue = "Clone failed."
-                        popup?.showFailure(error.localizedDescription, back: ask)
-                    }
-                }
-            }
-        }
-        ask = { [weak popup] in popup?.askInput(confirm: "Clone", focus: url, action: start) }
-        ask()
     }
 
     func open(_ path: String, focusHead: Bool = false) {
@@ -454,12 +416,15 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
                         column.width = max(column.width, min(240, CGFloat(self.graph.map(\.width).max() ?? 1)*15+24))
                     }
                     if self.worktreeManager?.window?.isVisible == true { self.worktreeManager?.reload() }
-                    self.repoTitle.stringValue = repo.worktrees.first(where: \.isMain)?.name ?? URL(fileURLWithPath: repo.path).lastPathComponent
-                    self.repoSubtitle.stringValue = repo.worktrees.first { Git.samePath($0.path, repo.path) }?.stateLabel ?? ""
-                    self.repoTitle.toolTip = repo.path
-                    self.currentBranchLabel.stringValue = repo.branch; self.currentPathLabel.stringValue = repo.path
-                    self.currentPathLabel.toolTip = repo.path
-                    for view in self.currentWorktreeViews { view.isHidden = false }
+                    self.repoTitle.stringValue = repo.remoteURL.flatMap(RemoteClone.repositoryName) ?? repo.worktrees.first(where: \.isMain)?.name ?? URL(fileURLWithPath: repo.path).lastPathComponent
+                    self.repoSubtitle.stringValue = repo.isRemote ? "Remote · no local clone" : repo.worktrees.first { Git.samePath($0.path, repo.path) }?.stateLabel ?? ""
+                    self.repoTitle.toolTip = repo.remoteURL ?? repo.path
+                    // A remote repository has no current branch or folder: its URL takes their place.
+                    self.currentBranchLabel.stringValue = repo.branch; self.currentPathLabel.stringValue = repo.remoteURL ?? repo.path
+                    self.currentPathLabel.toolTip = repo.remoteURL ?? repo.path
+                    for (index, view) in self.currentWorktreeViews.enumerated() { view.isHidden = repo.isRemote && index < 3 }
+                    (self.currentWorktreeViews[3] as? NSImageView)?.image = NSImage(systemSymbolName: repo.isRemote ? "cloud" : "folder", accessibilityDescription: repo.isRemote ? "Remote" : "Worktree")
+                    (self.currentWorktreeViews[5] as? NSButton)?.toolTip = repo.isRemote ? "Copy URL" : "Copy Worktree path"
                     self.repoSubtitle.toolTip = repo.path + "  ·  " + self.repoSubtitle.stringValue
                     self.window?.title = self.repoTitle.stringValue + " — GitGraph Lite"
                     self.branchPins = Set(UserDefaults.standard.stringArray(forKey: self.branchPreferenceKey) ?? [])

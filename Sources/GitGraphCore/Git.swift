@@ -29,6 +29,9 @@ public struct Repository {
     public let references: [GitReference]
     public let pendingOperation: String?
     public let worktrees: [GitWorktree]
+    /// Set for a remote repository opened from its URL (a history-only copy): actions then change origin directly.
+    public var remoteURL: String? = nil
+    public var isRemote: Bool { remoteURL != nil }
     public var worktreeSignature: String { Git.worktreeSummary(worktrees) }
 }
 
@@ -114,15 +117,20 @@ public enum Git {
     }
 
     public static func load(at input: String, branches filters: [String]?, limit: Int) throws -> Repository {
-        let path = try string(["rev-parse", "--show-toplevel"], at: input)
-        let branch = (try? string(["symbolic-ref", "--quiet", "--short", "HEAD"], at: path)) ?? "Detached HEAD"
+        // A remote repository's history-only copy is bare: it has no working folder.
+        let bare = (try? string(["rev-parse", "--is-bare-repository"], at: input)) == "true"
+        let path = try string(["rev-parse", bare ? "--absolute-git-dir" : "--show-toplevel"], at: input)
+        let remoteURL = bare ? RemoteView.url(at: path) : nil
+        let branch = remoteURL != nil ? "" : (try? string(["symbolic-ref", "--quiet", "--short", "HEAD"], at: path)) ?? "Detached HEAD"
         let branches = try string(["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"], at: path).split(separator: "\n").map(String.init)
         let hasHead = (try? string(["rev-parse", "--verify", "HEAD"], at: path)) != nil
         let trees = try worktrees(at: path)
         let commits = try history(at: path, branches: branches, filters: filters, worktrees: trees, hasHead: hasHead, limit: limit)
         let refs = try references(at: path)
         let remotes = try string(["remote"], at: path).split(separator: "\n").map(String.init)
-        return Repository(path: path, branch: branch, branches: branches, commits: commits, branchGroups: BranchGroup.make(refs, remotes: remotes), signature: try signature(at: path), references: refs, pendingOperation: try pendingOperation(at: path), worktrees: trees)
+        var repository = Repository(path: path, branch: branch, branches: branches, commits: commits, branchGroups: BranchGroup.make(refs, remotes: remotes), signature: try signature(at: path), references: refs, pendingOperation: try pendingOperation(at: path), worktrees: trees)
+        repository.remoteURL = remoteURL
+        return repository
     }
 
     // Reuse the last metadata snapshot only while its refs/HEAD/operation signature
@@ -137,7 +145,9 @@ public enum Git {
         let head = repository.worktrees.first { samePath($0.path, repository.path) }?.head ?? ""
         let hasHead = !head.isEmpty && head.contains { $0 != "0" }
         let commits = try history(at: repository.path, branches: repository.branches, filters: filters, worktrees: repository.worktrees, hasHead: hasHead, limit: limit)
-        return Repository(path: repository.path, branch: repository.branch, branches: repository.branches, commits: commits, branchGroups: repository.branchGroups, signature: repository.signature, references: repository.references, pendingOperation: repository.pendingOperation, worktrees: repository.worktrees)
+        var updated = Repository(path: repository.path, branch: repository.branch, branches: repository.branches, commits: commits, branchGroups: repository.branchGroups, signature: repository.signature, references: repository.references, pendingOperation: repository.pendingOperation, worktrees: repository.worktrees)
+        updated.remoteURL = repository.remoteURL
+        return updated
     }
     private static func history(at path: String, branches: [String], filters: [String]?, worktrees: [GitWorktree], hasHead: Bool, limit: Int) throws -> [Commit] {
         let branchSet = Set(branches)
