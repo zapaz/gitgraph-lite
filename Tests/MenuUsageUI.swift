@@ -192,7 +192,8 @@ func checkAdaptiveCommitMenu() throws {
     // The branch and worktree path sit in the header, beside a narrow search field; every header control fits at the minimum width.
     let header = controller.search.superview as! NSStackView
     precondition(header.arrangedSubviews.contains(controller.currentPathLabel) && header.arrangedSubviews.contains(controller.currentBranchLabel))
-    precondition(header.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Open repo ▾" })
+    // Repositories open from the File menu, not from a header button; origin's URL sits beside the folder.
+    precondition(header.arrangedSubviews.contains(controller.currentURLLabel) && !header.arrangedSubviews.contains { ($0 as? NSButton)?.title == "Open repo ▾" })
     precondition((header.arrangedSubviews.last as? NSButton)?.action == #selector(Controller.showAbout))
     // About opens one read-only popup (no buttons, no auto-close): name, version, then three paragraphs; the cross closes it.
     let help = controller.showAbout()

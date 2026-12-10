@@ -633,6 +633,10 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
     @objc func revealRepository() { if let path = repository?.path { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path) } }
 }
 
+extension Controller: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) { if menu.title == "Open Recent" { fillRecentMenu(menu) } }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var controller: Controller!
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -688,7 +692,3 @@ let delegate = AppDelegate()
 app.setActivationPolicy(.regular)
 app.delegate = delegate
 app.run()
-
-extension Controller: NSMenuDelegate {
-    func menuNeedsUpdate(_ menu: NSMenu) { if menu.title == "Open Recent" { fillRecentMenu(menu) } }
-}
