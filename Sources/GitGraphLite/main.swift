@@ -108,7 +108,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         repoSubtitle.lineBreakMode = .byTruncatingMiddle
         repoSubtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 190).isActive = true
         repoSubtitle.setContentCompressionResistancePriority(.init(250), for: .horizontal)
-        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded; open.toolTip = "Reopen a recent repository, choose a folder (⌘O), open a remote repository from its URL, or clone it"
+        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded; open.toolTip = "Reopen a recent repository, open a folder (⌘O), or open a remote repository from its SSH or HTTPS URL"
         let about = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About GitGraph Lite")!, target: self, action: #selector(showAbout))
         about.bezelStyle = .rounded; about.toolTip = "About GitGraph Lite"
         let refresh = NSButton(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")!, target: self, action: #selector(refreshAll)); refresh.bezelStyle = .rounded; refresh.toolTip = "Refresh (⌘R): fetch every remote, then reload"
@@ -350,9 +350,8 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
             menu.addItem(item)
         }
         if !recent.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(CallbackMenuItem("Choose Folder…") { [weak self] in self?.openRepository() })
+        menu.addItem(CallbackMenuItem("Open Folder…") { [weak self] in self?.openRepository() })
         menu.addItem(CallbackMenuItem("Open URL…") { [weak self] in self?.openURL() })
-        menu.addItem(CallbackMenuItem("Clone from URL…") { [weak self] in self?.cloneFromURL() })
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.height + 4 : -4), in: sender)
     }
 

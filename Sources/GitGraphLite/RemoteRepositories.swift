@@ -1,8 +1,8 @@
 import AppKit
 import GitGraphCore
 
-/// Remote repositories: Open URL shows one without a local clone (its actions change origin directly);
-/// Clone from URL makes a real local clone in the clone folder (~/DEV at first).
+/// Remote repositories: Open URL shows one without a local clone (its actions change origin directly),
+/// or with Clone locally makes a real clone in the clone folder (~/DEV at first).
 extension Controller {
     func labeledRow(_ name: String, _ control: NSView) -> NSView {
         let label = NSTextField(labelWithString: name); label.font = .systemFont(ofSize: 11); label.textColor = .secondaryLabelColor
@@ -38,36 +38,20 @@ extension Controller {
         }
     }
 
-    /// Open repo ▸ Open URL…: the repository's history, without a local clone.
+    /// Open repo ▸ Open URL…: the remote repository's history without a local clone, or, with Clone locally,
+    /// a real clone in the clone folder (~/DEV at first). The choice and the folder are remembered.
     @objc func openURL() {
-        guard !operationRunning else { return }
-        let url = nameField("git@github.com:owner/repo.git or https://…", value: proposedURL())
-        let popup = ActionPopup(title: "Open URL", detail: "SSH or HTTPS. Only the history is downloaded, no files. Actions change the remote repository directly.",
-                                controls: [labeledRow("URL", url)], required: [url], width: 460, parent: window)
-        popup.copy = { [weak self] in self?.copyText($0) }
-        var ask: (() -> Void)!
-        let start = { [weak self, weak popup] in
-            guard let self, let popup else { return }
-            let address = url.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard RemoteClone.isRemoteURL(address) else {
-                popup.showFailure("Not a repository URL. Use git@host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).", back: ask); return
-            }
-            self.runAndOpen(popup, running: "Fetching history of \(RemoteClone.repositoryName(address) ?? address)", ask: ask, success: { _ in "Opened." }) {
-                try RemoteView.open(address)
-            }
-        }
-        ask = { [weak popup] in popup?.askInput(confirm: "Open", focus: url, action: start) }
-        ask()
-    }
-
-    /// Open repo ▸ Clone from URL…: a real clone into the clone folder (~/DEV at first), then opened.
-    @objc func cloneFromURL() {
         guard !operationRunning else { return }
         let url = nameField("git@github.com:owner/repo.git or https://…", value: proposedURL())
         let home = NSHomeDirectory(), saved = RemoteClone.folder()
         let folder = nameField("Clone folder", value: saved.hasPrefix(home + "/") ? "~" + saved.dropFirst(home.count) : saved)
-        let popup = ActionPopup(title: "Clone from URL", detail: "SSH or HTTPS. The repository is cloned into the folder below, then opened.",
-                                controls: [labeledRow("URL", url), labeledRow("Folder", folder)], required: [url, folder], width: 460, parent: window)
+        let clone = CallbackButton("Clone locally") {}
+        clone.setButtonType(.switch); clone.bezelStyle = .regularSquare
+        clone.state = UserDefaults.standard.bool(forKey: "cloneLocally") ? .on : .off
+        folder.isEnabled = clone.state == .on
+        clone.callback = { [weak clone] in folder.isEnabled = clone?.state == .on }
+        let popup = ActionPopup(title: "Open URL", detail: "SSH or HTTPS. Without a clone, only the history is downloaded and actions change the remote repository directly.",
+                                controls: [labeledRow("URL", url), clone, labeledRow("Folder", folder)], required: [url], width: 460, parent: window)
         popup.copy = { [weak self] in self?.copyText($0) }
         var ask: (() -> Void)!
         let start = { [weak self, weak popup] in
@@ -76,16 +60,23 @@ extension Controller {
             guard RemoteClone.isRemoteURL(address) else {
                 popup.showFailure("Not a repository URL. Use git@host:owner/repo.git (SSH) or https://host/owner/repo.git (HTTPS).", back: ask); return
             }
+            let name = RemoteClone.repositoryName(address) ?? address
+            UserDefaults.standard.set(clone.state == .on, forKey: "cloneLocally")
+            guard clone.state == .on else {
+                self.runAndOpen(popup, running: "Fetching history of \(name)", ask: ask, success: { _ in "Opened." }) { try RemoteView.open(address) }
+                return
+            }
+            guard !into.isEmpty else { popup.showFailure("Enter the folder to clone into.", back: ask); return }
             UserDefaults.standard.set(into, forKey: RemoteClone.folderKey)
             var reused = false
-            self.runAndOpen(popup, running: "Cloning \(RemoteClone.repositoryName(address) ?? address)", ask: ask, success: { _ in reused ? "Already cloned: opening it." : "Cloned." }) {
+            self.runAndOpen(popup, running: "Cloning \(name)", ask: ask, success: { _ in reused ? "Already cloned: opening it." : "Cloned." }) {
                 switch try RemoteClone.clone(address, into: into) {
                 case .cloned(let path): return path
                 case .existing(let path): reused = true; return path
                 }
             }
         }
-        ask = { [weak popup] in popup?.askInput(confirm: "Clone", focus: url, action: start) }
+        ask = { [weak popup] in popup?.askInput(confirm: "Open", focus: url, action: start) }
         ask()
     }
 
