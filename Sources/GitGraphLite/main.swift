@@ -109,6 +109,8 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         repoSubtitle.lineBreakMode = .byTruncatingMiddle
         repoSubtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 190).isActive = true
         repoSubtitle.setContentCompressionResistancePriority(.init(250), for: .horizontal)
+        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded
+        open.toolTip = "Reopen a recent repository, open a folder (⌘O) or a URL (⇧⌘O)"
         let about = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About GitGraph Lite")!, target: self, action: #selector(showAbout))
         about.bezelStyle = .rounded; about.toolTip = "About GitGraph Lite"
         let refresh = NSButton(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")!, target: self, action: #selector(refreshAll)); refresh.bezelStyle = .rounded; refresh.toolTip = "Refresh (⌘R): fetch every remote, then reload"
@@ -159,7 +161,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         currentWorktreeViews = [branchIcon, currentBranchLabel, copyBranch, folderIcon, currentPathLabel, copyPath, urlIcon, currentURLLabel, copyURL]
         for view in currentWorktreeViews { view.isHidden = true }
         let header = NSStackView(views: [logo, repoTitle, repoSubtitle, branchIcon, currentBranchLabel, copyBranch, folderIcon, currentPathLabel, copyPath, urlIcon, currentURLLabel, copyURL, spacer,
-                                         branches, groupingToggle, pinnedBranchesToggle, diffToggle, search, spinner, refresh, about])
+                                         branches, groupingToggle, pinnedBranchesToggle, diffToggle, search, spinner, refresh, open, about])
         header.orientation = .horizontal; header.alignment = .centerY; header.distribution = .fill; header.spacing = 8
         for view in [repoSubtitle, copyBranch, copyPath] { header.setCustomSpacing(14, after: view) }
         for view in [branchIcon, folderIcon, currentBranchLabel, currentPathLabel, urlIcon, currentURLLabel] { header.setCustomSpacing(3, after: view) }
@@ -338,7 +340,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
     }
 
     /// File ▸ Open Recent: repositories opened before, most recent first. A remote repository shows its address, not the app's hidden copy.
-    func fillRecentMenu(_ menu: NSMenu) {
+    func fillRecentMenu(_ menu: NSMenu, clear: Bool = true) {
         menu.removeAllItems()
         let recent = recentRepositories.existing, home = NSHomeDirectory(), store = RemoteView.storeFolder + "/"
         for path in recent {
@@ -352,8 +354,18 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
             if let current = repository?.path, Git.samePath(current, path) { item.state = .on }
             menu.addItem(item)
         }
+        guard clear else { return }
         if recent.isEmpty { let none = NSMenuItem(title: "No Recent Repository", action: nil, keyEquivalent: ""); none.isEnabled = false; menu.addItem(none) }
         else { menu.addItem(.separator()); menu.addItem(CallbackMenuItem("Clear Menu") { [weak self] in self?.recentRepositories.clear() }) }
+    }
+    /// The header's Open repo button: recent repositories, then Open Folder and Open URL, like the File menu.
+    @objc func showOpenMenu(_ sender: NSButton) {
+        guard !operationRunning else { return }
+        let menu = NSMenu(); fillRecentMenu(menu, clear: false)
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(CallbackMenuItem("Open Folder…") { [weak self] in self?.openRepository() })
+        menu.addItem(CallbackMenuItem("Open URL…") { [weak self] in self?.openURL() })
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.height + 4 : -4), in: sender)
     }
 
     func open(_ path: String, focusHead: Bool = false) {
@@ -663,14 +675,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Lite: only what is needed. Standard shortcuts work without being listed (hidden items).
         let app = submenu("GitGraph Lite")
-        app.addItem(withTitle: "Quit GitGraph Lite", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "About GitGraph Lite", action: #selector(Controller.showAbout), keyEquivalent: "").target = controller
+        app.addItem(.separator()); app.addItem(withTitle: "Quit GitGraph Lite", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = submenu("File")
         file.addItem(withTitle: "Open Folder…", action: #selector(Controller.openRepository), keyEquivalent: "o").target = controller
         file.addItem(withTitle: "Open URL…", action: #selector(Controller.openURL), keyEquivalent: "O").target = controller
         let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: ""); recent.submenu = NSMenu(title: "Open Recent")
         recent.submenu?.delegate = controller; file.addItem(recent)
-        file.addItem(.separator())
-        file.addItem(withTitle: "About GitGraph Lite", action: #selector(Controller.showAbout), keyEquivalent: "").target = controller
         // Copy, paste, cut and select all go straight to the text being edited: as menu items, they would make macOS
         // add AutoFill, Start Dictation and Emoji & Symbols to the File menu.
         if editShortcuts == nil {
