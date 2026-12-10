@@ -425,7 +425,10 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
                     self.currentURLLabel.stringValue = repo.originURL ?? ""; self.currentURLLabel.toolTip = repo.originURL
                     for (index, view) in self.currentWorktreeViews.enumerated() { view.isHidden = index < 6 ? repo.isRemote : repo.originURL == nil }
                     self.repoSubtitle.toolTip = repo.path + "  ·  " + self.repoSubtitle.stringValue
-                    self.window?.title = self.repoTitle.stringValue + " — GitGraph Lite"
+                    // The title says where the repository is: its folder, or its URL when opened without a clone.
+                    let home = NSHomeDirectory()
+                    let location = repo.remoteURL ?? (repo.path.hasPrefix(home + "/") ? "~" + repo.path.dropFirst(home.count) : repo.path)
+                    self.window?.title = self.repoTitle.stringValue + " — " + location
                     self.branchPins = Set(UserDefaults.standard.stringArray(forKey: self.branchPreferenceKey) ?? [])
                     self.updateBranchButton()
                     (self.branchPopover.contentViewController as? BranchPicker)?.rebuild()
