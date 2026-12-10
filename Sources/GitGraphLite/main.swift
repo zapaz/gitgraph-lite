@@ -642,6 +642,7 @@ extension Controller: NSMenuDelegate {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var controller: Controller!
+    var editShortcuts: Any?
     func applicationDidFinishLaunching(_ notification: Notification) {
         controller = Controller(); buildMenu()
         controller.showWindow(nil); NSApp.activate(ignoringOtherApps: true)
@@ -670,9 +671,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recent.submenu?.delegate = controller; file.addItem(recent)
         file.addItem(.separator())
         file.addItem(withTitle: "About GitGraph Lite", action: #selector(Controller.showAbout), keyEquivalent: "").target = controller
+        // Copy, paste, cut and select all go straight to the text being edited: as menu items, they would make macOS
+        // add AutoFill, Start Dictation and Emoji & Symbols to the File menu.
+        if editShortcuts == nil {
+            UserDefaults.standard.register(defaults: ["NSDisabledDictationMenuItem": true, "NSDisabledCharacterPaletteMenuItem": true])
+            let actions: [String: Selector] = ["c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:))]
+            editShortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                      let action = event.charactersIgnoringModifiers.flatMap({ actions[$0.lowercased()] }) else { return event }
+                return NSApp.sendAction(action, to: nil, from: nil) ? nil : event
+            }
+        }
         let shortcuts: [(String, Selector, String, AnyObject?)] = [
-            ("Copy", #selector(NSText.copy(_:)), "c", nil), ("Paste", #selector(NSText.paste(_:)), "v", nil),
-            ("Cut", #selector(NSText.cut(_:)), "x", nil), ("Select All", #selector(NSText.selectAll(_:)), "a", nil),
             ("Close Window", #selector(NSWindow.performClose(_:)), "w", nil),
             ("Refresh", #selector(Controller.refreshAll), "r", controller), ("Find Commit", #selector(Controller.focusSearch), "f", controller),
             ("Copy Commit Hash", #selector(Controller.copyCommitHash), "C", controller)]
