@@ -6,6 +6,7 @@ All published application versions are available from the linked GitHub releases
 
 ## Recent milestones
 
+- **0.18** — **Open URL** (SSH or HTTPS): a remote repository opens without a local clone, its actions (tag, branch, rename, delete, merge, cherry-pick) changing the remote directly, or with **Clone locally** into `~/DEV`. Minimal **File** menu, origin URL in the header, folder or URL in the window title.
 - **0.16** — Unified diff by default with description, files and diff on one row; side by side puts the diff below. Redesigned file tree with guides, icons and status letters.
 - **0.15** — **About** popup (ⓘ button and app menu) with the version and the app's principles; every label and tooltip in English.
 - **0.14** — **Diff** checkbox to hide or show the commit details and diff; the window's branch and worktree folder (each copyable) move into the header beside a compact search field and **Open repo…**; a small “w” on the computer icon marks a branch with a worktree, whose path appears on hover.
@@ -23,6 +24,7 @@ All published application versions are available from the linked GitHub releases
 
 | Version & download | Release |
 | --- | --- |
+| [v0.18.0](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.18.0) | GitGraph Lite 0.18.0: Open URL opens a remote repository without a clone (actions change the remote directly) or clones it locally; File menu; folder and URL in the header and window title |
 | [v0.17.0](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.17.0) | GitGraph Lite 0.17.0: Refresh offers to create and push prNNNN tags for merged pull requests; Diff and Pinned keep their state at launch; successful popups close after one second |
 | [v0.16.3](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.16.3) | GitGraph Lite 0.16.3: Open repo lists recently opened repositories; Refresh (button and ⌘R) fetches every remote, pruning branches deleted upstream, then reloads everything |
 | [v0.16.1](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.16.1) | GitGraph Lite 0.16.1: draggable dividers between description, files and diff, window size kept on mode switch, scrollers only when needed |
