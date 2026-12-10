@@ -38,7 +38,7 @@ extension Controller {
         }
     }
 
-    /// Open repo ▸ Open URL…: the remote repository's history without a local clone, or, with Clone locally,
+    /// File ▸ Open URL…: the remote repository's history without a local clone, or, with Clone locally,
     /// a real clone in the clone folder (~/DEV at first). The choice and the folder are remembered.
     @objc func openURL() {
         guard !operationRunning else { return }

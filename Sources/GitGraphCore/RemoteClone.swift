@@ -1,6 +1,6 @@
 import Foundation
 
-/// Opening a remote repository: Open repo ▸ Clone from URL… clones it into the clone folder, then opens the copy.
+/// Cloning a remote repository: File ▸ Open URL… with Clone locally clones it into the clone folder, then opens the copy.
 public enum RemoteClone {
     public static let folderKey = "cloneFolder"
     /// Where clones go unless the user picked another folder: ~/DEV.

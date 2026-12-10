@@ -163,7 +163,8 @@ extension Controller {
         pinnedBranchesToggle.isEnabled = repository != nil && !operationRunning
         guard let repo = repository else { return }
         let count = repo.branchGroups.filter { branchSelection?.contains($0.name) == true || $0.mandatoryPin || branchPins.contains($0.name) }.count
-        branches.title = branchSelection == nil ? "All branches ▾" : "\(count) branches (including pins) ▾"
+        let pins = repo.branchGroups.filter { $0.mandatoryPin || branchPins.contains($0.name) }.count
+        branches.title = branchSelection == nil ? "All branches ▾" : "\(count) branch\(count == 1 ? "" : "es") (including \(pins) pin\(pins == 1 ? "" : "s")) ▾"
         branches.toolTip = branchSelection == nil ? "All local and remote histories" : repo.branchGroups.filter { branchSelection!.contains($0.name) || $0.mandatoryPin || branchPins.contains($0.name) }.map(\.name).joined(separator: ", ")
     }
 }

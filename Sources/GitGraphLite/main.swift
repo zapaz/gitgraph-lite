@@ -27,6 +27,7 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
     var showDiff = UserDefaults.standard.object(forKey: "showDiff") as? Bool ?? true
     let currentBranchLabel = NSTextField(labelWithString: "")
     let currentPathLabel = NSTextField(labelWithString: "")
+    let currentURLLabel = NSTextField(labelWithString: "")
     var currentWorktreeViews: [NSView] = []
     var mainSplit: NSSplitView?
     var detailsPane: NSView?
@@ -108,7 +109,6 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         repoSubtitle.lineBreakMode = .byTruncatingMiddle
         repoSubtitle.widthAnchor.constraint(lessThanOrEqualToConstant: 190).isActive = true
         repoSubtitle.setContentCompressionResistancePriority(.init(250), for: .horizontal)
-        let open = NSButton(title: "Open repo ▾", target: self, action: #selector(showOpenMenu(_:))); open.bezelStyle = .rounded; open.toolTip = "Reopen a recent repository, open a folder (⌘O), or open a remote repository from its SSH or HTTPS URL"
         let about = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About GitGraph Lite")!, target: self, action: #selector(showAbout))
         about.bezelStyle = .rounded; about.toolTip = "About GitGraph Lite"
         let refresh = NSButton(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh")!, target: self, action: #selector(refreshAll)); refresh.bezelStyle = .rounded; refresh.toolTip = "Refresh (⌘R): fetch every remote, then reload"
@@ -137,6 +137,9 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         currentPathLabel.font = .systemFont(ofSize: 11); currentPathLabel.textColor = .secondaryLabelColor; currentPathLabel.lineBreakMode = .byTruncatingMiddle
         currentPathLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         currentPathLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        currentURLLabel.font = .systemFont(ofSize: 11); currentURLLabel.textColor = .secondaryLabelColor; currentURLLabel.lineBreakMode = .byTruncatingMiddle
+        currentURLLabel.setContentCompressionResistancePriority(.init(2), for: .horizontal)
+        currentURLLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         func copyIcon(_ name: String, _ value: @escaping () -> String) -> CallbackButton {
             let button = CallbackButton("") { [weak self] in let text = value(); if !text.isEmpty { self?.copyPopup(name, text) } }
             button.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Copy " + name); button.isBordered = false
@@ -147,19 +150,19 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         folderIcon.contentTintColor = .secondaryLabelColor
         let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let copyBranch = copyIcon("Branch") { [weak self] in self?.currentBranchLabel.stringValue ?? "" }
-        let copyPath = copyIcon("Path") { [weak self] in self?.currentPathLabel.stringValue ?? "" }
-        copyPath.callback = { [weak self] in
-            guard let self, !self.currentPathLabel.stringValue.isEmpty else { return }
-            self.copyPopup(self.repository?.isRemote == true ? "URL" : "Path", self.currentPathLabel.stringValue)
-        }
+        let copyPath = copyIcon("Worktree path") { [weak self] in self?.currentPathLabel.stringValue ?? "" }
+        // origin's URL: the remote repository itself, or where a local clone came from.
+        let urlIcon = NSImageView(image: NSImage(systemSymbolName: "cloud", accessibilityDescription: "Remote URL")!)
+        urlIcon.contentTintColor = .secondaryLabelColor
+        let copyURL = copyIcon("URL") { [weak self] in self?.currentURLLabel.stringValue ?? "" }
         // Hidden until a repository is open.
-        currentWorktreeViews = [branchIcon, currentBranchLabel, copyBranch, folderIcon, currentPathLabel, copyPath]
+        currentWorktreeViews = [branchIcon, currentBranchLabel, copyBranch, folderIcon, currentPathLabel, copyPath, urlIcon, currentURLLabel, copyURL]
         for view in currentWorktreeViews { view.isHidden = true }
-        let header = NSStackView(views: [logo, repoTitle, repoSubtitle, branchIcon, currentBranchLabel, copyBranch, folderIcon, currentPathLabel, copyPath, spacer,
-                                         branches, groupingToggle, pinnedBranchesToggle, diffToggle, search, spinner, refresh, open, about])
+        let header = NSStackView(views: [logo, repoTitle, repoSubtitle, branchIcon, currentBranchLabel, copyBranch, folderIcon, currentPathLabel, copyPath, urlIcon, currentURLLabel, copyURL, spacer,
+                                         branches, groupingToggle, pinnedBranchesToggle, diffToggle, search, spinner, refresh, about])
         header.orientation = .horizontal; header.alignment = .centerY; header.distribution = .fill; header.spacing = 8
-        for view in [repoSubtitle, copyBranch] { header.setCustomSpacing(14, after: view) }
-        for view in [branchIcon, folderIcon, currentBranchLabel, currentPathLabel] { header.setCustomSpacing(3, after: view) }
+        for view in [repoSubtitle, copyBranch, copyPath] { header.setCustomSpacing(14, after: view) }
+        for view in [branchIcon, folderIcon, currentBranchLabel, currentPathLabel, urlIcon, currentURLLabel] { header.setCustomSpacing(3, after: view) }
         header.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
         header.heightAnchor.constraint(equalToConstant: 44).isActive = true
         outer.addArrangedSubview(header)
@@ -273,8 +276,11 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         return "Version \(version)" + ((info["CFBundleVersion"] as? String).map { " (\($0))" } ?? "")
     }
     /// About: name and version first, then the app's principles in a frame.
+    static let sourceURL = "https://github.com/zapaz/gitgraph-lite"
     @discardableResult @objc func showAbout() -> ActionPopup {
-        let popup = ActionPopup(title: "GitGraph Lite", detail: Self.versionText, width: 500, parent: window)
+        let facts: [ActionPopup.Fact] = [.init(label: "Source", value: Self.sourceURL), .init(label: "Guide", value: Self.sourceURL + "/blob/main/docs/guide.md"),
+                                         .init(label: "Releases", value: Self.sourceURL + "/releases"), .init(label: "License", value: "MIT")]
+        let popup = ActionPopup(title: "GitGraph Lite", detail: Self.versionText, facts: facts, width: 500, parent: window)
         let appIcon = Bundle.main.path(forResource: "AppIcon", ofType: "icns").flatMap { NSImage(contentsOfFile: $0) }
         popup.showInfo(Self.aboutText, image: appIcon)
         return popup
@@ -331,14 +337,11 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
         }
     }
 
-    /// Open repo button: repositories opened before, most recent first, then the folder chooser.
-    @objc func showOpenMenu(_ sender: NSButton) {
-        guard !operationRunning else { return }
-        let recent = recentRepositories.existing
-        let menu = NSMenu(), home = NSHomeDirectory()
-        let store = RemoteView.storeFolder + "/"
+    /// File ▸ Open Recent: repositories opened before, most recent first. A remote repository shows its address, not the app's hidden copy.
+    func fillRecentMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let recent = recentRepositories.existing, home = NSHomeDirectory(), store = RemoteView.storeFolder + "/"
         for path in recent {
-            // A remote repository shows its address, not the app's hidden copy.
             let remote = path.hasPrefix(store) ? String(path.dropFirst(store.count).dropLast(path.hasSuffix(".git") ? 4 : 0)) : nil
             let name = remote.map { URL(fileURLWithPath: $0).lastPathComponent } ?? URL(fileURLWithPath: path).lastPathComponent
             let item = CallbackMenuItem(name) { [weak self] in self?.open(path) }
@@ -349,10 +352,8 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
             if let current = repository?.path, Git.samePath(current, path) { item.state = .on }
             menu.addItem(item)
         }
-        if !recent.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(CallbackMenuItem("Open Folder…") { [weak self] in self?.openRepository() })
-        menu.addItem(CallbackMenuItem("Open URL…") { [weak self] in self?.openURL() })
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.height + 4 : -4), in: sender)
+        if recent.isEmpty { let none = NSMenuItem(title: "No Recent Repository", action: nil, keyEquivalent: ""); none.isEnabled = false; menu.addItem(none) }
+        else { menu.addItem(.separator()); menu.addItem(CallbackMenuItem("Clear Menu") { [weak self] in self?.recentRepositories.clear() }) }
     }
 
     func open(_ path: String, focusHead: Bool = false) {
@@ -418,12 +419,11 @@ final class Controller: NSWindowController, NSTableViewDataSource, NSTableViewDe
                     self.repoTitle.stringValue = repo.remoteURL.flatMap(RemoteClone.repositoryName) ?? repo.worktrees.first(where: \.isMain)?.name ?? URL(fileURLWithPath: repo.path).lastPathComponent
                     self.repoSubtitle.stringValue = repo.isRemote ? "Remote · no local clone" : repo.worktrees.first { Git.samePath($0.path, repo.path) }?.stateLabel ?? ""
                     self.repoTitle.toolTip = repo.remoteURL ?? repo.path
-                    // A remote repository has no current branch or folder: its URL takes their place.
-                    self.currentBranchLabel.stringValue = repo.branch; self.currentPathLabel.stringValue = repo.remoteURL ?? repo.path
-                    self.currentPathLabel.toolTip = repo.remoteURL ?? repo.path
-                    for (index, view) in self.currentWorktreeViews.enumerated() { view.isHidden = repo.isRemote && index < 3 }
-                    (self.currentWorktreeViews[3] as? NSImageView)?.image = NSImage(systemSymbolName: repo.isRemote ? "cloud" : "folder", accessibilityDescription: repo.isRemote ? "Remote" : "Worktree")
-                    (self.currentWorktreeViews[5] as? NSButton)?.toolTip = repo.isRemote ? "Copy URL" : "Copy Worktree path"
+                    // Branch, folder and origin URL, each copyable. A remote repository has no branch or folder of its own: only its URL.
+                    self.currentBranchLabel.stringValue = repo.branch; self.currentPathLabel.stringValue = repo.path
+                    self.currentPathLabel.toolTip = repo.path
+                    self.currentURLLabel.stringValue = repo.originURL ?? ""; self.currentURLLabel.toolTip = repo.originURL
+                    for (index, view) in self.currentWorktreeViews.enumerated() { view.isHidden = index < 6 ? repo.isRemote : repo.originURL == nil }
                     self.repoSubtitle.toolTip = repo.path + "  ·  " + self.repoSubtitle.stringValue
                     self.window?.title = self.repoTitle.stringValue + " — GitGraph Lite"
                     self.branchPins = Set(UserDefaults.standard.stringArray(forKey: self.branchPreferenceKey) ?? [])
@@ -657,13 +657,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.addItem(withTitle: "About GitGraph Lite", action: #selector(Controller.showAbout), keyEquivalent: "").target = controller
         app.addItem(.separator()); app.addItem(withTitle: "Quit GitGraph Lite", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = submenu("File")
-        let open = file.addItem(withTitle: "Open Repository…", action: #selector(Controller.openRepository), keyEquivalent: "o"); open.target = controller
+        file.addItem(withTitle: "Open Folder…", action: #selector(Controller.openRepository), keyEquivalent: "o").target = controller
+        file.addItem(withTitle: "Open URL…", action: #selector(Controller.openURL), keyEquivalent: "O").target = controller
+        let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: ""); recent.submenu = NSMenu(title: "Open Recent")
+        recent.submenu?.delegate = controller; file.addItem(recent)
+        file.addItem(.separator())
         let reveal = file.addItem(withTitle: "Reveal in Finder", action: #selector(Controller.revealRepository), keyEquivalent: ""); reveal.target = controller
         let manage = file.addItem(withTitle: "Manage Worktrees…", action: #selector(Controller.showWorktreeManager), keyEquivalent: ""); manage.target = controller
         file.addItem(.separator()); file.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         file.addItem(.separator())
         file.addItem(withTitle: "Continue Git Operation…", action: #selector(Controller.continueCurrentOperation), keyEquivalent: "").target = controller
         file.addItem(withTitle: "Abort Git Operation…", action: #selector(Controller.abortCurrentOperation), keyEquivalent: "").target = controller
+        file.addItem(.separator())
+        file.addItem(withTitle: "About GitGraph Lite", action: #selector(Controller.showAbout), keyEquivalent: "").target = controller
         let edit = submenu("Edit")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
@@ -682,3 +688,7 @@ let delegate = AppDelegate()
 app.setActivationPolicy(.regular)
 app.delegate = delegate
 app.run()
+
+extension Controller: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) { if menu.title == "Open Recent" { fillRecentMenu(menu) } }
+}

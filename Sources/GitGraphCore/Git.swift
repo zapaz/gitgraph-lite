@@ -32,6 +32,8 @@ public struct Repository {
     /// Set for a remote repository opened from its URL (a history-only copy): actions then change origin directly.
     public var remoteURL: String? = nil
     public var isRemote: Bool { remoteURL != nil }
+    /// origin's URL, shown in the header: the remote repository itself, or where a local clone came from.
+    public var originURL: String? = nil
     public var worktreeSignature: String { Git.worktreeSummary(worktrees) }
 }
 
@@ -130,6 +132,7 @@ public enum Git {
         let remotes = try string(["remote"], at: path).split(separator: "\n").map(String.init)
         var repository = Repository(path: path, branch: branch, branches: branches, commits: commits, branchGroups: BranchGroup.make(refs, remotes: remotes), signature: try signature(at: path), references: refs, pendingOperation: try pendingOperation(at: path), worktrees: trees)
         repository.remoteURL = remoteURL
+        repository.originURL = remoteURL ?? (try? string(["remote", "get-url", "origin"], at: path)).flatMap { $0.isEmpty ? nil : $0 }
         return repository
     }
 
@@ -146,7 +149,7 @@ public enum Git {
         let hasHead = !head.isEmpty && head.contains { $0 != "0" }
         let commits = try history(at: repository.path, branches: repository.branches, filters: filters, worktrees: repository.worktrees, hasHead: hasHead, limit: limit)
         var updated = Repository(path: repository.path, branch: repository.branch, branches: repository.branches, commits: commits, branchGroups: repository.branchGroups, signature: repository.signature, references: repository.references, pendingOperation: repository.pendingOperation, worktrees: repository.worktrees)
-        updated.remoteURL = repository.remoteURL
+        updated.remoteURL = repository.remoteURL; updated.originURL = repository.originURL
         return updated
     }
     private static func history(at path: String, branches: [String], filters: [String]?, worktrees: [GitWorktree], hasHead: Bool, limit: Int) throws -> [Commit] {

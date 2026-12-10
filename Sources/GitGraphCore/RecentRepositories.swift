@@ -1,6 +1,6 @@
 import Foundation
 
-/// Repositories opened before, most recent first, offered again by the Open repo button.
+/// Repositories opened before, most recent first, offered again by File ▸ Open Recent.
 public final class RecentRepositories {
     public static let limit = 10
     private let defaults: UserDefaults
