@@ -24,6 +24,7 @@ All published application versions are available from the linked GitHub releases
 
 | Version & download | Release |
 | --- | --- |
+| [v0.18.1](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.18.1) | GitGraph Lite 0.18.1: preserve repository-path and user-name case when comparing remote URLs, preventing reuse of a different clone |
 | [v0.18.0](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.18.0) | GitGraph Lite 0.18.0: Open URL opens a remote repository without a clone (actions change the remote directly) or clones it locally; File menu; folder and URL in the header and window title |
 | [v0.17.0](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.17.0) | GitGraph Lite 0.17.0: Refresh offers to create and push prNNNN tags for merged pull requests; Diff and Pinned keep their state at launch; successful popups close after one second |
 | [v0.16.3](https://github.com/zapaz/gitgraph-lite/releases/tag/v0.16.3) | GitGraph Lite 0.16.3: Open repo lists recently opened repositories; Refresh (button and ⌘R) fetches every remote, pruning branches deleted upstream, then reloads everything |

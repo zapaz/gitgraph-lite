@@ -158,7 +158,42 @@ func checkRemoteClone() throws {
     _ = try Git.string(["remote", "add", "origin", "git@github.com:owner/repo.git"], at: existing.path)
     XCTAssertEqual(try RemoteClone.clone("git@github.com:owner/repo", into: base.path), .existing(existing.standardizedFileURL.path))
     XCTAssertTrue((try? RemoteClone.clone("https://example.invalid/other/repo.git", into: base.path)) == nil)
-    print("PASS: clone URLs are recognised, land in the clone folder, and reuse an existing clone")
+    func checkExisting(origin: String, requested: String, reuse: Bool) throws {
+        _ = try Git.run(["remote", "set-url", "origin", origin], at: existing.path)
+        if reuse {
+            XCTAssertEqual(try RemoteClone.clone(requested, into: base.path), .existing(existing.standardizedFileURL.path))
+        } else {
+            do {
+                _ = try RemoteClone.clone(requested, into: base.path)
+                preconditionFailure("A different remote must not reuse the existing clone")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("already exists and is not a clone of this URL"))
+            }
+        }
+        XCTAssertEqual(try Git.string(["remote", "get-url", "origin"], at: existing.path), origin)
+    }
+    // Paths and SSH users are case-sensitive; only schemes and hosts ignore case.
+    // Every requested URL lands in the existing folder, so these checks never use the network.
+    for (origin, requested) in [
+        ("https://example.invalid/Team/repo.git", "https://example.invalid/team/repo.git"),
+        ("https://example.invalid/owner/Repo.git", "https://example.invalid/owner/repo.git"),
+        ("git@work-github:Team/repo.git", "git@work-github:team/repo.git"),
+        ("Git@work-github:owner/repo.git", "git@work-github:owner/repo.git"),
+        ("ssh://git@example.invalid:2222/Team/repo.git", "ssh://git@example.invalid:2222/team/repo.git"),
+        ("ssh://Git@example.invalid/owner/repo.git", "ssh://git@example.invalid/owner/repo.git"),
+        ("file:///tmp/Team/repo.git", "file:///tmp/team/repo.git")
+    ] {
+        try checkExisting(origin: origin, requested: requested, reuse: false)
+    }
+    for (origin, requested) in [
+        ("HTTPS://EXAMPLE.INVALID/Team/repo.git/", "https://example.invalid/Team/repo"),
+        ("Git@WORK-GITHUB:Team/repo.git", "Git@work-github:Team/repo/"),
+        ("SSH://Git@EXAMPLE.INVALID:2222/Team/repo.git", "ssh://Git@example.invalid:2222/Team/repo"),
+        ("file:///tmp/Team/repo.git/", "file:///tmp/Team/repo")
+    ] {
+        try checkExisting(origin: origin, requested: requested, reuse: true)
+    }
+    print("PASS: clone URLs are recognised, land in the clone folder, and reuse only the same remote, preserving path and SSH-user case")
 }
 
 func checkRemoteView() throws {

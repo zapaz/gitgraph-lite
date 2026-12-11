@@ -72,12 +72,22 @@ public enum RemoteClone {
         return .cloned(target)
     }
 
-    /// Same remote whatever the trailing ".git" or slash.
+    /// Ignore scheme/host case and a trailing ".git" or slash, but preserve paths and users.
     static func sameRemote(_ a: String, _ b: String) -> Bool {
         func key(_ s: String) -> String {
-            var s = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            var s = s.trimmingCharacters(in: .whitespacesAndNewlines)
             while s.hasSuffix("/") { s.removeLast() }
             if s.hasSuffix(".git") { s.removeLast(4) }
+            if s.contains("://"), var url = URLComponents(string: s) {
+                url.scheme = url.scheme?.lowercased()
+                url.host = url.host?.lowercased()
+                return url.string ?? s
+            }
+            // scp-like SSH: only the host after the optional user is case-insensitive.
+            if let colon = s.firstIndex(of: ":") {
+                let hostStart = s[..<colon].lastIndex(of: "@").map { s.index(after: $0) } ?? s.startIndex
+                return String(s[..<hostStart]) + s[hostStart..<colon].lowercased() + s[colon...]
+            }
             return s
         }
         return key(a) == key(b)
